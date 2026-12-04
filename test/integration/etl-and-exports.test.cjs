@@ -90,6 +90,6 @@ test('[integration][alert] Banco do Brasil flags a daily balance row without a C
 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
     transactions: 0,
-    warnings: ['AMBIGUOUS_DAILY_BALANCE']
+    warnings: ['AMBIGUOUS_DAILY_BALANCE', 'ENDING_BALANCE_UNKNOWN', 'NO_TRANSACTIONS']
   });
 });

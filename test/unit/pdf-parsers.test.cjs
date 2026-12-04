@@ -118,7 +118,7 @@ test('[unit][critical] Banco do Brasil parser signs C/D values and excludes bala
     balance: 1100,
     balanceDate: '20260203120000',
     issues: [],
-    warnings: []
+    warnings: ['OPENING_BALANCE_UNKNOWN']
   });
 });
 
@@ -246,4 +246,84 @@ test('[unit][critical] Sicredi OFX-rendered PDF preserves FITID and separates tr
   assert.equal(value.transactions[0].amount, '60.00');
   assert.equal(value.transactions[1].type, 'DEBIT');
   assert.equal(value.transactions[1].amount, '-50.00');
+});
+
+test('[unit][critical] Itaú parser reads one transaction per dated line and reconciles opening/closing balances', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`(() => {
+    const stmt = ItauPDFParser.parseText([
+      'LIMA FERRAMENTAS CNPJ 21.168.690/0001-62 Agência 9053 Conta 0099557-8',
+      'Saldo total Limite da conta Utilizado Disponível',
+      'R$ 135,00 R$ 25.000,00 R$ 0,00 R$ 25.000,00',
+      'Lançamentos do período: 01/09/2026 até 30/09/2026',
+      'Data Lançamentos Razão Social CNPJ/CPF Valor (R$) Saldo (R$)',
+      '30/09/2026 SALDO TOTAL DISPONÍVEL DIA 135,00',
+      'RECEBIMENTO REDE VISA REDECARD',
+      '30/09/2026 01.425.787/0001-04 50,00',
+      'DB0052909735 PAGAMENTO S.A.',
+      '29/09/2026 SALDO TOTAL DISPONÍVEL DIA 85,00',
+      'BOLETO PAGO FORNECEDOR',
+      '29/09/2026 17.244.285/0001-09 -20,00',
+      '29/09/2026 PIX RECEBIDO 898.497.441-20 5,00',
+      '31/08/2026 SALDO ANTERIOR 100,00',
+      'aviso: Os saldos acima são baseados nas informações disponíveis até esse instante'
+    ]);
+    return {
+      bankId: stmt.meta.bankId,
+      acctId: stmt.meta.acctId,
+      count: stmt.transactions.length,
+      dates: stmt.transactions.map(t => t.date),
+      amounts: stmt.transactions.map(t => t.amount),
+      names: stmt.transactions.map(t => t.name),
+      balance: stmt.balance.amount,
+      balanceDate: stmt.balance.date,
+      opening: stmt.balance.openingAmount,
+      status: stmt.validation.status,
+      reconciliation: stmt.validation.reconciliation.status,
+      issues: stmt.issues.map(i => i.code),
+      warnings: stmt.warnings.map(w => w.code)
+    };
+  })()`);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    bankId: '341',
+    acctId: '0099557-8',
+    count: 3,
+    dates: ['20260930120000', '20260929120000', '20260929120000'],
+    amounts: ['50.00', '-20.00', '5.00'],
+    names: ['RECEBIMENTO REDE VISA REDECARD', 'BOLETO PAGO FORNECEDOR', 'PIX RECEBIDO'],
+    balance: 135,
+    balanceDate: '20260930120000',
+    opening: 100,
+    status: 'valid',
+    reconciliation: 'matched',
+    issues: [],
+    warnings: []
+  });
+});
+
+test('[unit][alert] Itaú parser rejects a dated line without an amount instead of merging it with the next row', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`(() => {
+    const stmt = ItauPDFParser.parseText([
+      'Agência 9053 Conta 0099557-8',
+      '30/09/2026 SALDO TOTAL DISPONÍVEL DIA 60,00',
+      '30/09/2026 PIX ENVIADO SEM VALOR',
+      '30/09/2026 PIX RECEBIDO 60,00',
+      '31/08/2026 SALDO ANTERIOR 0,00'
+    ]);
+    return {
+      count: stmt.transactions.length,
+      issues: stmt.issues.map(i => i.code),
+      status: stmt.validation.status,
+      reconciliation: stmt.validation.reconciliation.status
+    };
+  })()`);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    count: 1,
+    issues: ['MISSING_TRANSACTION_AMOUNT'],
+    status: 'rejected',
+    reconciliation: 'matched'
+  });
 });

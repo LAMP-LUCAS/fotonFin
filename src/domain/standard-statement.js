@@ -53,9 +53,20 @@ class StandardStatement {
             });
             return;
         }
-        const finalFitid = fitid || `TRF-${this._stableHash(
-            `${this.meta.bankId}|${this.meta.acctId}|${normalizedDate}|${amt.toFixed(2)}|${name}|${checknum}`
-        )}`;
+        let finalFitid = fitid;
+        if (!finalFitid) {
+            // Lançamentos distintos podem ter data/valor/descrição idênticos (ex.: dois
+            // PIX de mesmo valor no mesmo dia). Um hash determinístico sozinho gera
+            // colisão e um aviso falso de DUPLICATE_FITID; diferencia a ocorrência.
+            const base = `TRF-${this._stableHash(
+                `${this.meta.bankId}|${this.meta.acctId}|${normalizedDate}|${amt.toFixed(2)}|${name}|${checknum}`
+            )}`;
+            finalFitid = base;
+            let sequence = 2;
+            while (this.transactions.some(transaction => transaction.fitid === finalFitid)) {
+                finalFitid = `${base}-${sequence++}`;
+            }
+        }
 
         this.transactions.push({
             type: (type === 'CREDIT' || type === 'DEBIT') ? type : (amt >= 0 ? 'CREDIT' : 'DEBIT'),
@@ -74,8 +85,15 @@ class StandardStatement {
         const sum = this.transactions.reduce((s, t) => s + parseFloat(t.amount), 0);
         const finalBalance = this.balance.amount;
         const opening = finalBalance - sum;   // saldo inicial implícito
-        const errors = [...this.issues];
-        const warnings = [...this.warnings];
+        // sanityCheck pode ser chamado pelo parser e novamente pelo orquestrador.
+        // Avisos/erros calculados aqui são reconstruídos a cada chamada: descarta
+        // a cópia anterior para não duplicar diagnósticos na inspeção final.
+        const computedErrors = new Set(['BALANCE_MISMATCH', 'ALL_TRANSACTIONS_ZERO']);
+        const computedWarnings = new Set([
+            'ENDING_BALANCE_UNKNOWN', 'OPENING_BALANCE_UNKNOWN', 'NO_TRANSACTIONS', 'DUPLICATE_FITID'
+        ]);
+        const errors = this.issues.filter(issue => !computedErrors.has(issue.code));
+        const warnings = this.warnings.filter(warning => !computedWarnings.has(warning.code));
 
         const diag = {
             transacoes: n,
@@ -107,9 +125,14 @@ class StandardStatement {
             const cents = value => Math.round(value * 100);
             reconciled = cents(this.balance.openingAmount) + cents(sum) === cents(finalBalance);
             if (!reconciled) {
+                const difference = cents(sum) + cents(opening) - cents(finalBalance);
                 errors.push({
                     code: 'BALANCE_MISMATCH',
-                    message: 'Saldo inicial, transações e saldo final não reconciliam'
+                    message: `Saldo inicial, transações e saldo final não reconciliam (diferença de ${(difference / 100).toFixed(2)})`,
+                    difference: difference / 100
+                });
+                LOG.error('TRANSFORM', 'Divergência de reconciliação detectada', {
+                    ...diag, diferenca: difference / 100
                 });
             }
         } else if (this.balance.isKnown) {
@@ -133,6 +156,12 @@ class StandardStatement {
                 message: 'FITIDs duplicados; registros precisam de revisão'
             });
         }
+
+        // Mantém o objeto semântico espelho do resultado: avisos/erros gerados
+        // aqui (ex.: DUPLICATE_FITID) precisam aparecer na inspeção da aplicação,
+        // não apenas no retorno — caso contrário o status "review" fica sem motivo visível.
+        this.issues = errors;
+        this.warnings = warnings;
 
         const result = {
             ok: errors.length === 0,

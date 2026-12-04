@@ -11,10 +11,6 @@ class ItauPDFParser {
                 || 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs';
         }
 
-        const stmt = new StandardStatement();
-        stmt.meta.format = 'PDF (Itaú)';
-        stmt.meta.bankId = '341';
-
         let doc = preloadedPdf;
         if (!doc) {
             LOG.debug(cat, 'Nenhum PDF pré-carregado, abrindo do zero');
@@ -24,16 +20,45 @@ class ItauPDFParser {
             LOG.debug(cat, 'Reutilizando PDF já carregado pelo orquestrador', { pages: doc.numPages });
         }
 
+        if (!extractedText) extractedText = await PDFTextExtractor.extract(doc);
         LOG.debug(cat, `PDF aberto com ${doc.numPages} página(s)`);
 
-        let text = extractedText?.text || (await PDFTextExtractor.extract(doc)).text;
-        LOG.debug(cat, 'Texto do PDF obtido', { chars: text.length, source: extractedText?.source || 'text' });
-        const rawLen = text.length;
-        text = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-        LOG.debug(cat, 'Limpeza textual concluída', { before: rawLen, after: text.length });
+        // O layout do Itaú é orientado a linhas: cada lançamento ocupa uma linha
+        // iniciada pela data e terminada pelo valor. Usar as linhas agrupadas pelo
+        // extrator (em vez de um regex sobre o texto achatado) evita associar a data
+        // de uma linha ao valor da linha seguinte — bug que gerava transações
+        // "fundidas", com valores e descrições errados.
+        const lines = extractedText.lines && extractedText.lines.length
+            ? extractedText.lines.map(line => typeof line === 'string' ? line : line.text)
+            : String(extractedText.text || '').split('\n');
+        LOG.debug(cat, 'Linhas disponíveis para parsing', { lines: lines.length, source: extractedText.source || 'text' });
 
-        // Metadados
-        const acct = text.match(/Agência\s*(\d+)\s*Conta\s*([\d\-]+)/i);
+        const stmt = this.parseText(lines);
+        stmt.meta.extractionSource = extractedText.source || 'text';
+        if (Number.isFinite(extractedText.confidence)) stmt.meta.ocrConfidence = extractedText.confidence;
+        return stmt;
+    }
+
+    /**
+     * Parser puro (sem PDF.js), útil para testes e auditoria linha a linha.
+     * @param {string[]} lines linhas já agrupadas por PDFTextExtractor
+     */
+    static parseText(lines) {
+        const cat = 'PARSE-ITAU';
+        const stmt = new StandardStatement();
+        stmt.meta.format = 'PDF (Itaú)';
+        stmt.meta.bankId = '341';
+
+        const clean = (lines || [])
+            .map(line => String(line == null ? '' : (line.text ?? line)).replace(/\s+/g, ' ').trim())
+            .filter(Boolean);
+        if (!clean.length) {
+            stmt.addIssue('EMPTY_PDF_TEXT', 'Nenhum texto extraível do PDF Itaú');
+            stmt.validation = stmt.sanityCheck();
+            return stmt;
+        }
+
+        const acct = clean.join(' ').match(/Agência\s*(\d+)\s*Conta\s*([\d\-]+)/i);
         if (acct) {
             stmt.meta.acctId = acct[2];
             LOG.success(cat, 'Conta identificada', { agencia: acct[1], conta: acct[2] });
@@ -41,48 +66,90 @@ class ItauPDFParser {
             LOG.warn(cat, 'Padrão Agência/Conta não encontrado');
         }
 
-        const bal = text.match(/Saldo total.*?R\$\s*([\d.]+,\d{2})/i);
-        if (bal) {
-            const amount = Num.parse(bal[1]);
-            if (Number.isFinite(amount)) {
-                stmt.balance.amount = amount;
-                stmt.balance.isKnown = true;
+        const DATE_RE = /^(\d{2}\/\d{2}\/\d{4})\b(.*)$/;
+        const VALUE_AT_END_RE = /(-?[\d.]+,\d{2})\s*$/;
+        const isoDate = raw => { const m = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}${m[2]}${m[1]}` : ''; };
+        const endValue = text => { const m = text.match(VALUE_AT_END_RE); return m ? Num.parse(m[1]) : NaN; };
+        const isBalanceRow = text => /\bSALDO\b/i.test(text);
+        const isNoise = text => /^(R\$|Saldo total\b|Limite da conta\b|Utilizado\b|Disponível\b|Lançamentos do período\b|Data Lançamentos\b|aviso:|atualizado em\b|Em caso de dúvidas\b|Reclamações\b)/i.test(text)
+            || /\bCNPJ\b.*\bAgência\b.*\bConta\b/i.test(text)
+            || /Central no \d|SAC \d|Ouvidoria/i.test(text);
+
+        // Saldos: "SALDO ANTERIOR" (abertura) e a última data com saldo (fechamento).
+        // Existem duas variações reais no layout Itaú:
+        //   "SALDO TOTAL DISPONÍVEL DIA" e "SALDO EM CONTA CORRENTE".
+        const balanceRows = clean
+            .filter(line => DATE_RE.test(line) && isBalanceRow(line))
+            .map(line => ({ date: isoDate(line), text: line, amount: endValue(line) }))
+            .filter(row => Number.isFinite(row.amount));
+        balanceRows.sort((a, b) => a.date.localeCompare(b.date));
+
+        const openingRow = balanceRows.find(row => /SALDO ANTERIOR/i.test(row.text));
+        const closingRow = balanceRows[balanceRows.length - 1];
+        if (closingRow && !/SALDO ANTERIOR/i.test(closingRow.text)) {
+            stmt.balance.amount = closingRow.amount;
+            stmt.balance.date = OFXDate.normalize(closingRow.date);
+            stmt.balance.isKnown = true;
+            if (openingRow) {
+                stmt.balance.openingAmount = openingRow.amount;
             } else {
-                stmt.addIssue('INVALID_BALANCE_AMOUNT', 'Saldo final ausente ou inválido');
+                stmt.addIssue('MISSING_OPENING_BALANCE', 'Saldo anterior não encontrado; reconciliação indisponível');
             }
-            LOG.success(cat, 'Saldo final extraído', { valor: stmt.balance.amount });
+            LOG.success(cat, 'Saldos extraídos', { abertura: stmt.balance.openingAmount, fechamento: stmt.balance.amount, data: stmt.balance.date });
         } else {
             stmt.addIssue('MISSING_ENDING_BALANCE', 'Saldo final não encontrado no PDF Itaú');
         }
 
-        // Transações — regex robusto (com lookahead ampliado)
-        const regex = /(\d{2}\/\d{2}\/\d{4})\s+([\s\S]*?)\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})(?=\s+\d{2}\/\d{2}\/\d{4}|\s+SALDO|\s+(?:SAC|OUVIDORIA|Central de Atendimento|Extrato gerado)|\s*$)/g;
-        let m, count = 0, skipped = 0;
-        while ((m = regex.exec(text)) !== null) {
-            let [, d, desc, val] = m;
-            desc = desc.trim();
-            if (/SALDO TOTAL|SALDO ANTERIOR/i.test(desc)) { skipped++; continue; }
+        // Lançamentos: uma linha com data = um lançamento. Linhas sem data que
+        // antecedem o lançamento são continuations da descrição (quebras do PDF).
+        let pendingDescription = [];
+        let parsed = 0;
+        for (const line of clean) {
+            const match = line.match(DATE_RE);
+            if (!match) {
+                if (!isNoise(line) && !isBalanceRow(line)) pendingDescription.push(line);
+                continue;
+            }
+            const [, rawDate, rest] = match;
+            if (isBalanceRow(line)) { pendingDescription = []; continue; }
 
-            const date = OFXDate.normalize(d);
-            const amount = Num.parse(val);
-            const type = amount >= 0 ? 'CREDIT' : 'DEBIT';
+            const amount = endValue(rest);
+            if (!Number.isFinite(amount)) {
+                stmt.addIssue('MISSING_TRANSACTION_AMOUNT', 'Linha de lançamento sem valor reconhecível', {
+                    date: isoDate(rawDate), preview: rest.substring(0, 80)
+                });
+                LOG.warn(cat, 'Lançamento sem valor descartado', { date: rawDate, preview: rest.substring(0, 80) });
+                pendingDescription = [];
+                continue;
+            }
 
-            let name = desc, checknum = '';
-            const docMatch = desc.match(/(\d{2,3}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})/);
-            if (docMatch) { checknum = docMatch[1]; name = desc.replace(checknum, '').trim(); }
+            const date = OFXDate.normalize(rawDate);
+            const valuePart = rest.match(VALUE_AT_END_RE)[1];
+            let description = [...pendingDescription, rest.replace(VALUE_AT_END_RE, '')]
+                .join(' ')
+                // remove fragmentos de data colados pela quebra de linha (ex.: "XAVIE28/09")
+                .replace(/\s+[A-Za-zÀ-ÿ]{0,6}\d{2}\/\d{2}\b/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            pendingDescription = [];
 
-            LOG.inspect(cat, 'descrição', name);
-            stmt.addTransaction(type, date, amount, name, '', checknum);
-            count++;
+            let checknum = '';
+            const docMatch = description.match(/(\d{2,3}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})/);
+            if (docMatch) {
+                checknum = docMatch[1];
+                description = description.replace(checknum, '').trim();
+            }
+
+            stmt.addTransaction(amount >= 0 ? 'CREDIT' : 'DEBIT', date, amount, description, '', checknum);
+            parsed++;
         }
-        LOG.success(cat, `Transações extraídas: ${count} (${skipped} linhas de saldo ignoradas)`);
+        LOG.success(cat, `Transações extraídas: ${parsed}`);
 
-        if (!count) LOG.warn(cat, 'Nenhuma transação extraída do PDF');
         if (stmt.transactions.length) {
             const dates = stmt.transactions.map(t => t.date).sort();
-            stmt.balance.date = dates[dates.length - 1];
+            if (!stmt.balance.date) stmt.balance.date = dates[dates.length - 1];
         }
-        stmt.sanityCheck();
+        stmt.validation = stmt.sanityCheck();
         return stmt;
     }
 }

@@ -48,6 +48,8 @@ if (!fs.existsSync(samplesRoot)) {
   let errors = 0;
   let rejected = 0;
   let ocrRequired = 0;
+  let approved = 0;
+  const problems = [];
   const browser = await chromium.launch({ headless: true });
 
   try {
@@ -69,6 +71,9 @@ if (!fs.existsSync(samplesRoot)) {
         const file = document.querySelector('#fileInput').files[0];
         try {
           const bytes = await file.arrayBuffer();
+          // Sem isto o pdf.js falha com "No GlobalWorkerOptions.workerSrc specified"
+          // e TODOS os PDFs são classificados como erro (regressão silenciosa).
+          if (typeof PDFRuntime !== 'undefined' && PDFRuntime.ensurePdfJs) await PDFRuntime.ensurePdfJs();
           const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
           const extracted = await PDFTextExtractor.extract(pdf);
           const pagesNeedingOCR = extracted.pages.some(page => page.text.trim().length < 40);
@@ -110,19 +115,33 @@ if (!fs.existsSync(samplesRoot)) {
             state: validation.status,
             transactions: statement.transactions.length,
             issues: statement.issues.map(issue => issue.code),
-            warnings: statement.warnings.map(warning => warning.code)
+            warnings: statement.warnings.map(warning => warning.code),
+            reconciliation: validation.reconciliation
           };
           LOG.clear();
           return summary;
-        } catch {
+        } catch (error) {
           LOG.clear();
-          return { bankId: 'unresolved', state: 'error', transactions: 0, issues: [], warnings: [] };
+          return {
+            bankId: 'unresolved', state: 'error', transactions: 0, issues: [], warnings: [],
+            error: error && error.message ? error.message : String(error)
+          };
         }
       });
+      result.file = path.relative(samplesRoot, filename);
       addResult(pdfAggregate, result.bankId, result);
       if (result.state === 'error' || result.state === 'unrecognized' || result.state === 'unsupported') errors++;
       if (result.state === 'rejected') rejected++;
       if (result.state === 'ocr-required') ocrRequired++;
+      if (result.state === 'valid') approved++;
+      if (result.state !== 'valid') {
+        problems.push({
+          file: result.file, bank: result.bankId, state: result.state,
+          transactions: result.transactions, error: result.error || null,
+          issues: result.issues, warnings: result.warnings,
+          reconciliation: result.reconciliation || null
+        });
+      }
     }
 
     for (const filename of ofxFiles) {
@@ -155,7 +174,15 @@ if (!fs.existsSync(samplesRoot)) {
     console.log(`Amostras locais: PDFs=${pdfFiles.length}, OFX=${ofxFiles.length}`);
     showAggregate('PDFs (extração PDF.js real; OCR não executado):', pdfAggregate);
     showAggregate('OFX (decodificação e parser DOM/SGML da aplicação):', ofxAggregate);
-    console.log('Estados valid/review/rejected descrevem a saída do parser, não certificam a exatidão linha a linha. PDFs com OCR necessário ficam explicitamente separados.');
+    console.log(`Qualidade PDF: aprovados(valid)=${approved}, revisão=${pdfFiles.length - approved - errors - rejected - ocrRequired}, rejeitados=${rejected}, erros=${errors}, exigem OCR=${ocrRequired}`);
+    if (problems.length) {
+      console.log('\nPDFs que NÃO foram aprovados (diagnóstico):');
+      for (const p of problems) {
+        const detail = p.error || [...(p.issues || []), ...(p.warnings || [])].join(',') || '-';
+        console.log(`  [${p.state}] ${p.file} | banco=${p.bank} | tx=${p.transactions} | ${detail} | recon=${p.reconciliation?.status ?? '-'}`);
+      }
+    }
+    console.log('Estados valid/review/rejected descrevem a saída do parser. "valid" exige reconciliação exata entre saldo inicial, transações e saldo final; "review" indica dado incompleto, não aprovação.');
     if (errors || rejected || ocrRequired) {
       console.error(`Pendências: falhas/layouts não reconhecidos=${errors}, extratos rejeitados=${rejected}, PDFs que exigem OCR=${ocrRequired}. Nenhum dado de transação foi impresso.`);
       process.exitCode = 1;

@@ -21,6 +21,9 @@
     "test:alert": "node test/run.cjs alert",
     "test:noncritical": "node test/run.cjs noncritical",
     "samples:smoke": "node tools/validate-samples.cjs",
+    "samples:diagnose": "node tools/diagnose-pdfs.cjs",
+    "samples:audit-itau": "node tools/audit-itau.cjs",
+    "samples:orchestrator": "node tools/check-orchestrator.cjs",
     "test:ci": "node test/run.cjs ci"
   },
   "devDependencies": {
