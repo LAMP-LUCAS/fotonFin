@@ -130,11 +130,11 @@ class StandardStatement {
                 // Extratos com centenas de lançamentos podem fechar 1 centavo acima
                 // por arredondamento/acréscimo não discriminado pelo banco. Não é
                 // erro de parse: aceita com aviso explícito, nunca em silêncio.
-                if (Math.abs(difference) === 1) {
+                if (Math.abs(difference) === 1 && n >= 10) {
                     reconciled = true;
                     warnings.push({
                         code: 'ROUNDING_TOLERANCE_APPLIED',
-                        message: `Divergência de ${(difference / 100).toFixed(2)} dentro da tolerância de arredondamento (R$ 0,01)`,
+                        message: `Divergência de ${(difference / 100).toFixed(2)} em ${n} lançamentos, dentro da tolerância de arredondamento (R$ 0,01); confirme antes de exportar`,
                         difference: difference / 100
                     });
                     LOG.warn('TRANSFORM', 'Reconciliação aceita com tolerância de arredondamento', {
@@ -185,9 +185,11 @@ class StandardStatement {
             errors,
             warnings,
             reconciliation: {
-                status: reconciled === null ? 'unverified'
-                    : reconciled ? (warnings.some(w => w.code === 'ROUNDING_TOLERANCE_APPLIED') ? 'matched-with-tolerance' : 'matched')
-                        : 'mismatch',
+                status: errors.some(e => ['MISSING_TRANSACTION_AMOUNT', 'INVALID_AMOUNT', 'INVALID_DATE'].includes(e.code))
+                    ? 'incomplete'
+                    : reconciled === null ? 'unverified'
+                        : reconciled ? (warnings.some(w => w.code === 'ROUNDING_TOLERANCE_APPLIED') ? 'matched-with-tolerance' : 'matched')
+                            : 'mismatch',
                 openingBalance: this.balance.openingAmount,
                 transactionNet: sum,
                 endingBalance: this.balance.isKnown ? finalBalance : null

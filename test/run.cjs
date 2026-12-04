@@ -49,6 +49,15 @@ if (patterns[scope]) {
   }
   files.splice(0, files.length, ...selectedFiles);
 }
+
+// Construir os bundles uma vez antes dos testes e2e para evitar condições de corrida
+// na reconstrução paralela de dist/.
+const { execFileSync } = require('node:child_process');
+if (scope === 'all' || scope === 'e2e') {
+  console.log('Construindo bundles para testes e2e…');
+  execFileSync(process.execPath, [path.join(root, 'tools', 'build.cjs')], { cwd: root, stdio: 'inherit' });
+}
+
 const args = ['--test'];
 if (patterns[scope]) args.push('--test-name-pattern', patterns[scope]);
 args.push(...files);

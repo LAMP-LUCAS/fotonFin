@@ -1,17 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
+const { ensureBundles, bundles, waitForApp } = require('../support/bundles.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
-const onlineBundle = path.join(root, 'dist', 'fotonfin.online.html');
-const offlineBundle = path.join(root, 'dist', 'fotonfin.offline.html');
-
-function ensureBundles() {
-  execFileSync(process.execPath, [path.join(root, 'tools', 'build.cjs')], { cwd: root, stdio: 'inherit' });
-}
+const onlineBundle = bundles[0];
+const offlineBundle = bundles[1];
 
 async function makeImageOnlyPdfBuffer(page) {
   return page.evaluate(async () => {
@@ -32,31 +27,29 @@ async function makeImageOnlyPdfBuffer(page) {
 }
 
 test('[e2e][critical] online build exposes OCR mode selector and persists choice', async t => {
-  ensureBundles();
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext();
   const page = await context.newPage();
   t.after(() => browser.close());
 
   await page.goto(pathToFileURL(onlineBundle).href);
-  await page.waitForTimeout(1000);
+  await waitForApp(page);
 
   const select = page.locator('#ocrMode');
   await select.waitFor({ state: 'visible' });
   assert.equal(await select.inputValue(), 'prompt');
 
   await select.selectOption('local');
-  await page.waitForTimeout(200);
   const stored = await page.evaluate(() => localStorage.getItem('etl:ocr-mode'));
   assert.equal(stored, 'local');
 
   await page.reload();
-  await page.waitForTimeout(800);
+  await waitForApp(page);
   assert.equal(await page.locator('#ocrMode').inputValue(), 'local');
 });
 
 test('[e2e][critical] online build does not download OCR without explicit consent', async t => {
-  ensureBundles();
+
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
@@ -68,12 +61,12 @@ test('[e2e][critical] online build does not download OCR without explicit consen
   t.after(() => browser.close());
 
   await page.goto(pathToFileURL(onlineBundle).href);
-  await page.waitForTimeout(1200);
+  await waitForApp(page);
 
   // Force prompt mode
   await page.evaluate(() => localStorage.setItem('etl:ocr-mode', 'prompt'));
   await page.reload();
-  await page.waitForTimeout(1200);
+  await waitForApp(page);
 
   // Simulate image-only PDF by making ETL see pages without text through a small fake route:
   // Easier: set input to a fake PDF and mock process - but we need real flow.
@@ -96,7 +89,7 @@ test('[e2e][critical] online build does not download OCR without explicit consen
 });
 
 test('[e2e][critical] local OCR mode never triggers CDN download when engine unavailable', async t => {
-  ensureBundles();
+
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
@@ -106,7 +99,7 @@ test('[e2e][critical] local OCR mode never triggers CDN download when engine una
   t.after(() => browser.close());
 
   await page.goto(pathToFileURL(onlineBundle).href);
-  await page.waitForTimeout(1200);
+  await waitForApp(page);
 
   const result = await page.evaluate(async () => {
     try {
@@ -124,7 +117,7 @@ test('[e2e][critical] local OCR mode never triggers CDN download when engine una
 });
 
 test('[e2e][critical] offline build OCR works without network and without consent prompt', async t => {
-  ensureBundles();
+
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
@@ -135,7 +128,12 @@ test('[e2e][critical] offline build OCR works without network and without consen
   t.after(() => browser.close());
 
   await page.goto(pathToFileURL(offlineBundle).href);
-  await page.waitForTimeout(1500);
+  await waitForApp(page);
+  await page.waitForFunction(
+    () => typeof pdfjsLib !== 'undefined' && typeof window.jspdf !== 'undefined',
+    null,
+    { timeout: 20000 }
+  );
 
   const result = await page.evaluate(async () => {
     pdfjsLib.GlobalWorkerOptions.workerSrc = window.__ETL_PDF_WORKER_SRC__;

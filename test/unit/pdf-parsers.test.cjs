@@ -324,7 +324,7 @@ test('[unit][alert] Itaú parser rejects a dated line without an amount instead 
     count: 1,
     issues: ['MISSING_TRANSACTION_AMOUNT'],
     status: 'rejected',
-    reconciliation: 'matched'
+    reconciliation: 'incomplete'
   });
 });
 
@@ -340,7 +340,7 @@ test('[unit][critical] Caixa parser uses latest dated balance and reads opening 
     const stmt = CaixaPDFParser.parseText([
       'Extrato por período',
       'Conta 6346 / 1292.000578109101-3',
-      'SALDO ANTERIOR R$ 261,04 C',
+      'SALDO ANTERIOR R$ 261,04 C 0,00 C',
       '02/02/2026 - 00:00:00 000000 SALDO DIA 0,00 C 180,52 C',
       '31/01/2026 - 05:30:39 000000 TARIFA 80,52 D 180,52 C',
       '30/01/2026 - 00:00:00 000000 SALDO DIA 0,00 C 261,04 C'
@@ -376,7 +376,7 @@ test('[unit][important] one-cent rounding is disclosed, not rejected; larger mis
       s.balance.openingAmount = opening;
       s.balance.amount = final;
       s.balance.isKnown = true;
-      s.addTransaction('CREDIT', '20260101120000', net, 'Teste');
+      for (let i = 0; i < 10; i++) s.addTransaction('CREDIT', '20260101120000', net / 10, 'Teste ' + i);
       const v = s.sanityCheck();
       return { status: v.status, recon: v.reconciliation.status,
                warnings: v.warnings.map(w => w.code),
@@ -391,4 +391,51 @@ test('[unit][important] one-cent rounding is disclosed, not rejected; larger mis
   assert.equal(value.twoCents.status, 'rejected');
   assert.equal(value.twoCents.recon, 'mismatch');
   assert.match(value.twoCents.errors[0].message, /-0\.02/);
+});
+
+test('[unit][important] Sicredi PDF keeps CHECK rows as debits', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`(() => {
+    const stmt = SicrediOFXPDFParser.parseText([
+      'Extrato OFX',
+      'Banco: 748',
+      'Conta: 39500000000509949',
+      'Saldo contábil: R$ -490,00',
+      'Data do saldo: 14/01/2026 00:00:00',
+      'Tipo Data Valor (R$) FITID Cheque Nome Memo',
+      'CHECK 14/01/2026 00:00:00 R$ -490,00 20796736485 AHQ000121 CHEQUE COMPE SICREDI'
+    ]);
+    return {
+      count: stmt.transactions.length,
+      type: stmt.transactions[0].type,
+      amount: stmt.transactions[0].amount,
+      fitid: stmt.transactions[0].fitid,
+      issues: stmt.issues.map(i => i.code),
+      status: stmt.validation.status
+    };
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    count: 1, type: 'DEBIT', amount: '-490.00', fitid: '20796736485', issues: [], status: 'review'
+  });
+});
+
+test('[unit][important] OFX balance rows exported as STMTTRN are not transactions', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`(() => {
+    const ofx = [
+      'OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'ENCODING:UTF-8', 'CHARSET:UTF-8', '<OFX>',
+      '<BANKMSGSRSV1><STMTTRNRS><STMTRS>', '<BANKACCTFROM><BANKID>341<ACCTID>x<ACCTTYPE>CHECKING</BANKACCTFROM>',
+      '<BANKTRANLIST>',
+      '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260102120000<TRNAMT>100.00<FITID>real-1<NAME>Pagamento<MEMO>Recebido</STMTTRN>',
+      '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260102120000<TRNAMT>529.66<FITID>20260102001<NAME></STMTTRN>',
+      '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260103120000<TRNAMT>60.00<FITID>real-2<NAME>Venda<MEMO>SALDO TOTAL DISPONÍVEL DIA</MEMO></STMTTRN>',
+      '</BANKTRANLIST>',
+      '<LEDGERBAL><BALAMT>160.00<DTASOF>20260103120000</LEDGERBAL>',
+      '</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>'
+    ].join('\\n');
+    const stmt = OFXParser.parse(ofx);
+    const v = stmt.sanityCheck();
+    return { count: stmt.transactions.length, fitids: stmt.transactions.map(t => t.fitid), net: v.soma_transacoes };
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { count: 1, fitids: ['real-1'], net: '100.00' });
 });

@@ -1,17 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
-const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
+const { ensureBundles, bundles, waitForApp } = require('../support/bundles.cjs');
 
-const root = path.resolve(__dirname, '..', '..');
-const onlineBundle = path.join(root, 'dist', 'fotonfin.online.html');
-const offlineBundle = path.join(root, 'dist', 'fotonfin.offline.html');
+const onlineBundle = bundles[0];
+const offlineBundle = bundles[1];
 
-function ensureBundles() {
-  execFileSync(process.execPath, [path.join(root, 'tools', 'build.cjs')], { cwd: root, stdio: 'inherit' });
+async function waitForFileName(page, name) {
+  await page.waitForFunction(
+    expected => document.querySelector('#fileName')?.textContent === expected,
+    name,
+    { timeout: 5000 }
+  );
 }
 
 function makeOfx({ amount = '100.00', fitid = 'resilience-1' } = {}) {
@@ -38,7 +40,7 @@ function makeOfx({ amount = '100.00', fitid = 'resilience-1' } = {}) {
 }
 
 async function openBlockedOnlineBuild(t) {
-  ensureBundles();
+
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
@@ -46,7 +48,7 @@ async function openBlockedOnlineBuild(t) {
   page.on('pageerror', error => pageErrors.push(error.message));
   t.after(() => browser.close());
   await page.goto(pathToFileURL(onlineBundle).href);
-  await page.waitForTimeout(1200);
+  await waitForApp(page);
   return { page, pageErrors };
 }
 
@@ -58,7 +60,7 @@ test('[e2e][critical] online build keeps file selection responsive when CDN is u
     mimeType: 'application/x-ofx',
     buffer: Buffer.from(makeOfx())
   });
-  await page.waitForTimeout(200);
+  await waitForFileName(page, 'blocked.ofx');
 
   assert.equal(await page.locator('#fileName').textContent(), 'blocked.ofx');
   assert.equal(await page.locator('#btnProcess').isDisabled(), false);
@@ -84,7 +86,7 @@ test('[e2e][critical] online build can process OFX when PDF/chart dependencies a
 });
 
 test('[e2e][critical] offline build keeps inputs responsive without network', async t => {
-  ensureBundles();
+
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
@@ -95,7 +97,7 @@ test('[e2e][critical] offline build keeps inputs responsive without network', as
   t.after(() => browser.close());
 
   await page.goto(pathToFileURL(offlineBundle).href);
-  await page.waitForTimeout(1200);
+  await waitForApp(page);
   await page.locator('#fileInput').setInputFiles({
     name: 'offline.ofx',
     mimeType: 'application/x-ofx',
@@ -115,7 +117,7 @@ test('[e2e][critical] online build rejects unsupported file types with clear fee
     mimeType: 'text/plain',
     buffer: Buffer.from('hello')
   });
-  await page.waitForTimeout(200);
+  await waitForFileName(page, 'not-supported.txt');
   assert.equal(await page.locator('#fileName').textContent(), 'not-supported.txt');
   assert.equal(await page.locator('#btnProcess').isDisabled(), true);
   assert.match(await page.locator('#statusText').textContent(), /Formato n[aã]o suportado/i);
@@ -130,7 +132,11 @@ test('[e2e][critical] online build shows clear error when processing PDF without
     buffer: Buffer.from('%PDF-1.4 fake')
   });
   await page.locator('#btnProcess').click();
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(
+    () => /PDF\.js indispon[ií]vel|Erro/i.test(document.querySelector('#statusText')?.textContent || ''),
+    null,
+    { timeout: 8000 }
+  );
   assert.match(await page.locator('#statusText').textContent(), /PDF.js indispon[ií]vel|Erro/i);
   assert.equal(await page.locator('#btnProcess').isDisabled(), false);
   const fatal = pageErrors.filter(e => !/Failed to fetch dynamically imported module|Promise rejeitada/i.test(e));
@@ -139,7 +145,7 @@ test('[e2e][critical] online build shows clear error when processing PDF without
 
 
 test('[e2e][critical] offline build renders dashboard view when Chart is available', async t => {
-  ensureBundles();
+
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
@@ -148,7 +154,7 @@ test('[e2e][critical] offline build renders dashboard view when Chart is availab
   t.after(() => browser.close());
 
   await page.goto(pathToFileURL(offlineBundle).href);
-  await page.waitForTimeout(1200);
+  await waitForApp(page);
 
   const hasDashboardView = await page.evaluate(() => typeof DashboardView !== 'undefined');
   assert.equal(hasDashboardView, true);
@@ -162,7 +168,11 @@ test('[e2e][critical] offline build renders dashboard view when Chart is availab
   await page.locator('#dataPanel').waitFor({ state: 'visible', timeout: 5000 });
   await page.locator('#btnConfirmReview').click();
   await page.locator('#btnToggleDashboard').click();
-  await page.waitForTimeout(500);
+  await page.waitForFunction(
+    () => /R\$/.test(document.querySelector('#kpiCredit')?.textContent || ''),
+    null,
+    { timeout: 5000 }
+  );
   assert.match(await page.locator('#kpiCredit').textContent(), /R\$/);
   assert.deepEqual(pageErrors, []);
 });

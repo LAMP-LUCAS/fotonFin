@@ -10,6 +10,9 @@ class ETLOrchestrator {
             const decoded = OFXEncoding.detectAndDecode(buffer);
             LOG.info(cat, 'OFX decodificado', { decoder: decoded.decoder });
             const statement = OFXParser.parse(decoded.text);
+            if (decoded.ok === false) {
+                statement.addWarning('OFX_DECODE_FALLBACK', `Decode não-fatal (${decoded.decoder}); caracteres podem estar corrompidos`);
+            }
             return this.validate(statement, cat, t0);
         }
 
@@ -106,10 +109,14 @@ class ETLOrchestrator {
     static validate(statement, category, startedAt) {
         statement.validation = statement.sanityCheck();
         if (statement.meta.extractionSource?.includes('ocr')) {
-            statement.validation.warnings.push({
+            const warning = {
                 code: 'OCR_REQUIRES_REVIEW',
                 message: 'Dados extraídos por OCR; confira datas, valores e descrições antes de exportar'
-            });
+            };
+            // Registrar também no statement: ferramentas e UI inspecionam
+            // statement.warnings, não apenas validation.warnings.
+            statement.addWarning(warning.code, warning.message);
+            statement.validation.warnings.push(warning);
             statement.validation.status = 'review';
         }
 

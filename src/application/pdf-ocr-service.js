@@ -81,13 +81,6 @@
     return loadScriptEngine();
   }
 
-  async function loadEngine() {
-    // Backward-compatible: explicit online load requires no interactive consent in legacy callers.
-    // New callers should use ensureEngine with confirmDownload.
-    if (isAvailable()) return root.Tesseract;
-    return loadScriptEngine();
-  }
-
   async function extract(pdf, onProgress = () => {}, pageNumbers = null, options = {}) {
     const engine = await ensureEngine(options);
     const worker = await engine.createWorker('por', 1, {
@@ -149,7 +142,6 @@
     clearMode,
     isAvailable,
     ensureEngine,
-    loadEngine,
     extract
   };
   root.PDFOCRService = api;

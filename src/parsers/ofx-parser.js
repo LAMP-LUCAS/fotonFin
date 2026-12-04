@@ -1,9 +1,17 @@
 class OFXParser {
+    /** Linhas de saldo exportadas como STMTTRN não são lançamentos. */
+    static isBalanceStatement(memo, name, fitid) {
+        const text = `${memo || ''} ${name || ''}`
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+        if (/SALDO (?:TOTAL DISPONIVEL DIA|EM CONTA CORRENTE|TOTAL|ANTERIOR)/.test(text)) return true;
+        return /^\d{8}001$/.test(String(fitid || '').trim());
+    }
+
     /** Códigos bancários OFX chegam como "0341", "001" ou "341"; padroniza em 3 dígitos. */
     static normalizeBankId(raw) {
         const digits = String(raw == null ? '' : raw).replace(/\D/g, '');
-        if (!digits) return '';
-        return digits.length > 3 ? digits.replace(/^0+(?=\d{3})/, '').slice(-3) : digits.padStart(3, '0');
+        if (!digits || digits.length > 4) return '';
+        return digits.length > 3 ? digits.replace(/^0+(?=\d{3})/, '') : digits.padStart(3, '0');
     }
 
     /** Remove cabeçalho SGML e fecha tags-folha para virar XML válido. */
@@ -33,12 +41,18 @@ class OFXParser {
         const cat = 'PARSE-OFX';
         LOG.info(cat, 'Iniciando parse OFX', { size: text.length, preview: text.substring(0, 120) });
 
-        if (typeof DOMParser === 'undefined') throw new Error('DOMParser indisponível.');
+        // DOMParser pode não existir em ambientes Node/VM isolados: use o fallback regex.
+        const stmt = new StandardStatement();
+        const xmlDoc = typeof DOMParser === 'undefined' ? null : new DOMParser().parseFromString(text, 'text/xml');
+        stmt.meta.format = 'OFX (Padrão)';
+
+        if (!xmlDoc || xmlDoc.getElementsByTagName('parsererror').length > 0) {
+            LOG.warn(cat, 'DOMParser falhou — usando fallback regex');
+            return this.parseWithRegex(text, stmt, cat);
+        }
 
         const isXml = /<\?xml/i.test(text);
         LOG.debug(cat, `Formato detectado: ${isXml ? 'XML (OFX 2.x)' : 'SGML (OFX 1.x)'}`);
-
-        const stmt = new StandardStatement();
         stmt.meta.format = 'OFX (Padrão)';
 
         // Tentar via DOMParser com normalização
@@ -110,14 +124,20 @@ class OFXParser {
             const type = (rawType === 'CREDIT' || amt > 0) ? 'CREDIT' : 'DEBIT';
 
             const name = getTag(trn, 'NAME');
+            const memo = getTag(trn, 'MEMO');
+            const fitid = getTag(trn, 'FITID') || null;
+            if (this.isBalanceStatement(memo, name, fitid)) {
+                LOG.debug(cat, 'Linha de saldo ignorada em STMTTRN', { fitid, memo: memo?.substring(0, 40) });
+                continue;
+            }
             LOG.inspect(cat, 'NAME', name);
 
             stmt.addTransaction(
                 type, OFXDate.normalize(rawDate), amt,
                 name,
-                getTag(trn, 'MEMO'),
+                memo,
                 getTag(trn, 'CHECKNUM'),
-                getTag(trn, 'FITID') || null  // CORREÇÃO: preserva FITID original
+                fitid  // CORREÇÃO: preserva FITID original
             );
         }
         if (samples.length) LOG.trace(cat, 'Amostra de transações parseadas', samples);
@@ -180,10 +200,17 @@ class OFXParser {
 
             const amt = Num.parse(rawAmount);
             const type = (rawType === 'CREDIT' || amt > 0) ? 'CREDIT' : 'DEBIT';
+            const name = getTag('NAME', block);
+            const memo = getTag('MEMO', block);
+            const fitid = getTag('FITID', block) || null;
+            if (this.isBalanceStatement(memo, name, fitid)) {
+                LOG.debug(cat, 'Linha de saldo ignorada em STMTTRN (fallback)', { fitid });
+                continue;
+            }
             stmt.addTransaction(
                 type, OFXDate.normalize(rawDate), amt,
-                getTag('NAME', block), getTag('MEMO', block),
-                getTag('CHECKNUM', block), getTag('FITID', block) || null
+                name, memo,
+                getTag('CHECKNUM', block), fitid
             );
         }
         if (samples.length) LOG.trace(cat, 'Amostra de transações parseadas (fallback)', samples);

@@ -17,12 +17,6 @@ const dependencyStubs = {
   'chart.umd.min.js': 'window.Chart = class Chart { destroy() {} resize() {} };'
 };
 
-function ensureBundles() {
-  if (!fs.existsSync(onlineBundle) || !fs.existsSync(offlineBundle)) {
-    execFileSync(process.execPath, [path.join(root, 'tools', 'build.cjs')], { cwd: root, stdio: 'inherit' });
-  }
-}
-
 async function openApp(t, url = sourceUrl, bundleMode = 'source') {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
@@ -72,7 +66,7 @@ function makeOfx({ bank = '341', amount = '100.00' } = {}) {
 }
 
 test('[e2e][critical] OFX import renders transactions and gates exports until review', async t => {
-  const page = await openApp(t);
+  const page = await openApp(t, pathToFileURL(offlineBundle).href, 'offline');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
 
@@ -81,6 +75,7 @@ test('[e2e][critical] OFX import renders transactions and gates exports until re
     mimeType: 'application/x-ofx',
     buffer: Buffer.from(makeOfx())
   });
+  await page.waitForFunction(() => document.querySelector('#fileName')?.textContent === 'synthetic-statement.ofx', null, { timeout: 5000 });
   await page.locator('#btnProcess').click();
 
   await page.locator('#dataPanel').waitFor({ state: 'visible' });
@@ -97,7 +92,7 @@ test('[e2e][critical] OFX import renders transactions and gates exports until re
 });
 
 test('[e2e][critical] online single-file build initializes and imports OFX', async t => {
-  ensureBundles();
+
   const page = await openApp(t, pathToFileURL(onlineBundle).href, 'online');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -107,6 +102,7 @@ test('[e2e][critical] online single-file build initializes and imports OFX', asy
     mimeType: 'application/x-ofx',
     buffer: Buffer.from(makeOfx())
   });
+  await page.waitForFunction(() => document.querySelector('#fileName')?.textContent === 'online-build.ofx', null, { timeout: 5000 });
   await page.locator('#btnProcess').click();
   await page.locator('#dataPanel').waitFor({ state: 'visible' });
 
@@ -115,7 +111,7 @@ test('[e2e][critical] online single-file build initializes and imports OFX', asy
 });
 
 test('[e2e][critical] offline single-file build imports OFX without network requests', async t => {
-  ensureBundles();
+
   const page = await openApp(t, pathToFileURL(offlineBundle).href, 'offline');
   const errors = [];
   const networkRequests = [];
@@ -129,6 +125,7 @@ test('[e2e][critical] offline single-file build imports OFX without network requ
     mimeType: 'application/x-ofx',
     buffer: Buffer.from(makeOfx())
   });
+  await page.waitForFunction(() => document.querySelector('#fileName')?.textContent === 'offline-build.ofx', null, { timeout: 5000 });
   await page.locator('#btnProcess').click();
   await page.locator('#dataPanel').waitFor({ state: 'visible' });
 
@@ -138,7 +135,7 @@ test('[e2e][critical] offline single-file build imports OFX without network requ
 });
 
 test('[e2e][critical] offline build performs Portuguese OCR without network access', async t => {
-  ensureBundles();
+
   const page = await openApp(t, pathToFileURL(offlineBundle).href, 'offline');
   const errors = [];
   const networkRequests = [];

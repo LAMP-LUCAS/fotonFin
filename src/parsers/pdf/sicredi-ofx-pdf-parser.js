@@ -15,10 +15,10 @@ class SicrediOFXPDFParser {
             if (balanceDate) statement.balance.date = OFXDate.normalize(balanceDate[1]);
 
             const transaction = line.match(
-                /^(CREDIT|DEBIT)\s+(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{2}:\d{2}:\d{2}))?\s+R\$\s*([+-]?[\d.]+,\d{2})\s+(\S+)(?:\s+(\S+))?\s*(.*)$/i
+                /^(CREDIT|DEBIT|CHECK)\s+(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{2}:\d{2}:\d{2}))?\s+R\$\s*([+-]?[\d.]+,\d{2})\s+(\S+)(?:\s+(\S+))?\s*(.*)$/i
             );
             if (!transaction) {
-                if (/^(?:CREDIT|DEBIT)\b/i.test(line)) {
+                if (/^(?:CREDIT|DEBIT|CHECK)\b/i.test(line)) {
                     statement.addIssue('MALFORMED_TRANSACTION_ROW', 'Linha de transação Sicredi/OFX inválida', {
                         row: lines.indexOf(line) + 1
                     });
@@ -28,13 +28,13 @@ class SicrediOFXPDFParser {
 
             const [, rawType, date, time = '', rawAmount, fitid, checknum = '', description = ''] = transaction;
             const parsedAmount = PDFParserUtils.brlAmount(rawAmount);
-            const amount = rawType.toUpperCase() === 'DEBIT'
-                ? -Math.abs(parsedAmount)
-                : Math.abs(parsedAmount);
+            // CHECK é um débito (cheque compensado); o OFX correspondente o classifica assim.
+            const type = rawType.toUpperCase() === 'CREDIT' ? 'CREDIT' : 'DEBIT';
+            const amount = type === 'DEBIT' ? -Math.abs(parsedAmount) : Math.abs(parsedAmount);
             const normalizedDate = OFXDate.normalize(time ? `${date} ${time}` : date);
             const [name = '', ...memoParts] = description.trim().split(/\s+/).filter(Boolean);
             statement.addTransaction(
-                rawType.toUpperCase(),
+                type,
                 normalizedDate,
                 amount,
                 name,

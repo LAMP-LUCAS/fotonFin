@@ -13,7 +13,9 @@ class CaixaPDFParser {
             // "SALDO ANTERIOR R$ 17,00 C" pode vir sem data (linha de abertura).
             if (/SALDO ANTERIOR/i.test(line) && !/^\d{2}\/\d{2}\/\d{4}/.test(line)) {
                 const openingTokens = PDFParserUtils.amountTokens(line);
-                if (openingTokens.length) statement.balance.openingAmount = openingTokens[openingTokens.length - 1].value;
+                // Na Caixa a linha é "SALDO ANTERIOR <saldo> <valor da linha>";
+                // o primeiro token é o saldo real. Usar o último gravaria 0,00.
+                if (openingTokens.length) statement.balance.openingAmount = openingTokens[0].value;
             }
 
             const dateMatch = line.match(/^(\d{2}\/\d{2}\/\d{4})\b/);

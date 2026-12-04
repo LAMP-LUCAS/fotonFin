@@ -70,7 +70,10 @@ class ItauPDFParser {
         const VALUE_AT_END_RE = /(-?[\d.]+,\d{2})\s*$/;
         const isoDate = raw => { const m = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}${m[2]}${m[1]}` : ''; };
         const endValue = text => { const m = text.match(VALUE_AT_END_RE); return m ? Num.parse(m[1]) : NaN; };
-        const isBalanceRow = text => /\bSALDO\b/i.test(text);
+        // Apenas os rótulos conhecidos de saldo são linhas de saldo. Um texto
+        // genérico como "PIX SALDO CREDITADO" é descrição de lançamento e não
+        // pode ser descartado em silêncio.
+        const isBalanceRow = text => /(?:^|\b)SALDO (?:TOTAL DISPON[IÍ]VEL DIA|EM CONTA CORRENTE|ANTERIOR)\b/i.test(text);
         const isNoise = text => /^(R\$|Saldo total\b|Limite da conta\b|Utilizado\b|Disponível\b|Lançamentos do período\b|Data Lançamentos\b|aviso:|atualizado em\b|Em caso de dúvidas\b|Reclamações\b)/i.test(text)
             || /\bCNPJ\b.*\bAgência\b.*\bConta\b/i.test(text)
             || /Central no \d|SAC \d|Ouvidoria/i.test(text);
@@ -124,11 +127,10 @@ class ItauPDFParser {
             }
 
             const date = OFXDate.normalize(rawDate);
-            const valuePart = rest.match(VALUE_AT_END_RE)[1];
             let description = [...pendingDescription, rest.replace(VALUE_AT_END_RE, '')]
                 .join(' ')
-                // remove fragmentos de data colados pela quebra de linha (ex.: "XAVIE28/09")
-                .replace(/\s+[A-Za-zÀ-ÿ]{0,6}\d{2}\/\d{2}\b/g, ' ')
+                // remove fragmentos de data da quebra de linha ("XAVIE28/09", "JOH 27/02")
+                .replace(/\s+[A-Za-zÀ-ÿ]{0,6}\s*\d{2}\/\d{2}\b/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
             pendingDescription = [];

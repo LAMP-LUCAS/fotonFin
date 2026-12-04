@@ -12,8 +12,10 @@ const Utils = {
     csvEscape(value, category = 'EXPORT-CSV') {
         if (value == null) return '';
         let s = String(value);
-        // Neutraliza injeção de fórmula (Excel/LibreOffice)
-        if (/^[=+\-@\t\r]/.test(s)) {
+        // Neutraliza injeção de fórmula (Excel/LibreOffice), mas não corrompe
+        // valores numéricos legítimos (ex.: "-20.00" precisa continuar número).
+        const probe = s.trimStart();
+        if (/^[=+\-@\t\r]/.test(probe) && !Number.isFinite(Number(probe))) {
             LOG.security(category, 'Possível injeção de fórmula neutralizada', { preview: s.substring(0, 100) });
             s = "'" + s;
         }

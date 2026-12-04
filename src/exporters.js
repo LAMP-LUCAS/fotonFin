@@ -77,6 +77,15 @@ class OFXExporter {
         const fitids = new Set(data.map(t => t.fitid));
         if (fitids.size !== data.length) {
             LOG.warn(cat, 'FITIDs duplicados detectados', { total: data.length, unicos: fitids.size });
+            const warning = {
+                code: 'DUPLICATE_FITID',
+                message: 'FITIDs duplicados detectados; o arquivo gerado pode ser rejeitado por alguns bancos'
+            };
+            if (!stmt.warnings.some(w => w.code === warning.code)) stmt.addWarning(warning.code, warning.message);
+            if (stmt.validation) {
+                stmt.validation.warnings.push(warning);
+                stmt.validation.status = 'review';
+            }
         }
 
         const xml = data.map(t => `
@@ -116,7 +125,7 @@ NEWFILEUID:NONE
 <STATUS><CODE>0</CODE><SEVERITY>INFO</SEVERITY></STATUS>
 <STMTRS>
 <CURDEF>BRL</CURDEF>
-<BANKACCTFROM><BANKID>${stmt.meta.bankId}</BANKID><ACCTID>${stmt.meta.acctId}</ACCTID><ACCTTYPE>${stmt.meta.acctType}</ACCTTYPE></BANKACCTFROM>
+<BANKACCTFROM><BANKID>${this.esc(stmt.meta.bankId)}</BANKID><ACCTID>${this.esc(stmt.meta.acctId)}</ACCTID><ACCTTYPE>${this.esc(stmt.meta.acctType)}</ACCTTYPE></BANKACCTFROM>
 <BANKTRANLIST>
 <DTSTART>${dtStart}</DTSTART>
 <DTEND>${dtEnd}</DTEND>

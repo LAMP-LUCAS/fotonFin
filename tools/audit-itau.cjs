@@ -72,6 +72,6 @@ function num(s) { return Number(s.replace(/\./g, '').replace(',', '.')); }
   for (const r of rows) {
     console.log(`${r.file} | ${r.expectedRows}/${r.expectedNet} (bad=${r.badRows}) | ${r.opening}->${r.closing} | ${r.delta} | ${r.parserRows}/${r.parserNet}/${r.parserBalance}/${r.parserValidation}`);
   }
-  fs.writeFileSync(path.join(root, 'itau-audit.json'), JSON.stringify(rows, null, 2));
-  console.log(`\n${rows.length} PDFs Itaú auditados -> itau-audit.json`);
+  fs.writeFileSync(path.join(require('node:os').tmpdir(), 'fotonfin-itau-audit.json'), JSON.stringify(rows, null, 2));
+  console.log(`\n${rows.length} PDFs Itaú auditados -> ${path.join(require('node:os').tmpdir(), 'fotonfin-itau-audit.json')}`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

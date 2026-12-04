@@ -41,8 +41,8 @@ const abs = path.resolve(process.cwd(), target);
       };
     });
     if (result.error) console.error(result.error);
-    fs.writeFileSync(path.join(root, 'pdf-dump.json'), JSON.stringify(result, null, 2));
+    fs.writeFileSync(path.join(require('node:os').tmpdir(), 'fotonfin-pdf-dump.json'), JSON.stringify(result, null, 2));
     console.log(`bank=${result.bankId} linhas=${result.lines?.length} tx=${result.transactions?.length} saldo=${JSON.stringify(result.balance)}`);
-    console.log('Arquivo: pdf-dump.json');
+    console.log(`Arquivo: ${path.join(require('node:os').tmpdir(), 'fotonfin-pdf-dump.json')}`);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

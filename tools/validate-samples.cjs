@@ -161,11 +161,15 @@ if (!fs.existsSync(samplesRoot)) {
           };
           LOG.clear();
           return summary;
-        } catch {
+        } catch (error) {
           LOG.clear();
-          return { bankId: 'unresolved', state: 'error', transactions: 0, issues: [], warnings: [] };
+          return {
+            bankId: 'unresolved', state: 'error', transactions: 0, issues: [], warnings: [],
+            error: error && error.message ? error.message : String(error)
+          };
         }
       });
+      result.file = path.relative(samplesRoot, filename);
       addResult(ofxAggregate, result.bankId, result);
       if (result.state === 'error') errors++;
       if (result.state === 'rejected') rejected++;

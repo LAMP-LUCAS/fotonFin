@@ -46,5 +46,5 @@ function walk(d) {
     }
   } finally { await browser.close(); }
   for (const r of rows) console.log(`${r.status} | ${r.ms}ms | ${r.file} | tx=${r.transactions ?? '-'} | ${r.message || `${r.bank} saldo=${r.balance} recon=${r.reconciliation} warnings=${r.warnings?.join(',') || '-'}`}`);
-  fs.writeFileSync(path.join(root, 'orchestrator-check.json'), JSON.stringify(rows, null, 2));
+  fs.writeFileSync(path.join(require('node:os').tmpdir(), 'fotonfin-orchestrator-check.json'), JSON.stringify(rows, null, 2));
 })().catch(e => { console.error(e); process.exitCode = 1; });

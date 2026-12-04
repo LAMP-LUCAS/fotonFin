@@ -78,5 +78,5 @@ const files = fs.readdirSync(dir, { withFileTypes: true })
     const detail = r.message || `banco=${r.bank} tx=${r.tx} saldo=${r.balance ?? '-'} abertura=${r.opening ?? '-'} recon=${r.reconciliation ?? '-'} ${[...(r.issues || []), ...(r.warnings || [])].join(',')}`;
     console.log(`[${r.status}] ${r.name} | ${detail}`);
   }
-  fs.writeFileSync(path.join(root, 'folder-inspection.json'), JSON.stringify(rows, null, 2));
+  fs.writeFileSync(path.join(require('node:os').tmpdir(), 'fotonfin-folder-inspection.json'), JSON.stringify(rows, null, 2));
 })().catch(e => { console.error(e); process.exitCode = 1; });
