@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
-const files = ['etl-bancario.online.html', 'etl-bancario.offline.html'];
+const files = ['fotonfin.online.html', 'fotonfin.offline.html'];
 
 function sha256(filePath) {
   const hash = crypto.createHash('sha256');

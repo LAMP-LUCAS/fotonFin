@@ -2,10 +2,10 @@
 
 ## Visão geral
 
-A aplicação é um ETL bancário local (HTML/JS) que importa extratos OFX/PDF, normaliza transações, aplica validação e permite exportar CSV/PDF/OFX. Há dois artefatos single-file em `dist/`:
+A aplicação é um fotonFin local (HTML/JS) que importa extratos OFX/PDF, normaliza transações, aplica validação e permite exportar CSV/PDF/OFX. Há dois artefatos single-file em `dist/`:
 
-- `etl-bancario.online.html`: menor, carrega dependências externas por CDN quando necessário; pode operar degradado sem rede para fluxos que não dependem de CDN.
-- `etl-bancario.offline.html`: embute dependências e OCR local; indicado para ambientes sem rede.
+- `fotonfin.online.html`: menor, carrega dependências externas por CDN quando necessário; pode operar degradado sem rede para fluxos que não dependem de CDN.
+- `fotonfin.offline.html`: embute dependências e OCR local; indicado para ambientes sem rede.
 
 ## Pré-requisitos
 
@@ -29,7 +29,7 @@ npm run serve
 
 ## Fluxo operacional
 
-1. Abra `dist/etl-bancario.online.html` ou `dist/etl-bancario.offline.html`, ou rode `npm run dev`.
+1. Abra `dist/fotonfin.online.html` ou `dist/fotonfin.offline.html`, ou rode `npm run dev`.
 2. Selecione/arraste um arquivo `.ofx` ou `.pdf`.
 3. Escolha o modo de OCR antes de processar PDFs que possam precisar OCR:
    - **Perguntar antes de baixar** (padrão): o app solicita consentimento explícito antes de baixar mecanismo/modelo OCR.
@@ -60,7 +60,7 @@ npm run serve
 ## Troubleshooting
 
 - **Nada responde ao selecionar arquivo**: verifique se está usando build atualizado (`npm run build`) e console do navegador. O bootstrap atual injeta UI antes de deps opcionais; se ocorrer, reporte com console/log.
-- **CDN bloqueada/offline**: use `etl-bancario.offline.html` ou `npm run dev` servindo `dist/`.
+- **CDN bloqueada/offline**: use `fotonfin.offline.html` ou `npm run dev` servindo `dist/`.
 - **Dashboard indisponível**: Chart.js ausente; use build offline ou rede permitida.
 - **OCR indisponível**: no build online, autorize download ou use build offline. No modo local, não há download automático.
 - **Exportação bloqueada**: status `review` requer confirmação manual; `rejected` bloqueia exportação.

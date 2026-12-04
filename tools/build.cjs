@@ -247,7 +247,7 @@ function writeBuild(mode, source) {
     }
   }
 
-  const fileName = `etl-bancario.${mode}.html`;
+  const fileName = `fotonfin.${mode}.html`;
   const outputPath = path.join(outputDirectory, fileName);
   fs.mkdirSync(outputDirectory, { recursive: true });
   fs.writeFileSync(outputPath, html);

@@ -1,11 +1,17 @@
-# ETL Bancário
+# fotonFin
 
-Aplicação local para importar extratos OFX/PDF, normalizar transações, revisar inconsistências e exportar CSV/PDF/OFX.
+Ferramenta open source (GPL-3.0) local-first para converter, normalizar e revisar extratos financeiros (OFX/PDF) de forma rápida, segura e assertiva.
+
+## Proposta
+
+- **Rápida**: fluxo simples de selecionar, processar, revisar e exportar.
+- **Segura**: processamento local no navegador, OCR com consentimento explícito e sem envio padrão de dados para terceiros.
+- **Assertiva**: modelo canônico com validação `valid/review/rejected`, sem falso sucesso silencioso.
 
 ## Builds
 
-- `dist/etl-bancario.online.html` — single-file, dependências externas por CDN quando necessário.
-- `dist/etl-bancario.offline.html` — single-file com dependências e OCR embutidos.
+- `dist/fotonfin.online.html` — single-file, dependências externas por CDN quando necessário.
+- `dist/fotonfin.offline.html` — single-file com dependências e OCR embutidos.
 
 ## Uso rápido
 
@@ -15,7 +21,7 @@ npm run build
 npm run dev
 ```
 
-Abra `http://localhost:4173/etl-bancario.online.html` ou `etl-bancario.offline.html`.
+Abra `http://localhost:4173/fotonfin.online.html` ou `fotonfin.offline.html`.
 
 ## OCR
 
@@ -42,3 +48,7 @@ Abra `http://localhost:4173/etl-bancario.online.html` ou `etl-bancario.offline.h
 npm test
 npm run checksum
 ```
+
+## Licença
+
+[GPL-3.0-only](LICENSE) © fotonFin contributors.

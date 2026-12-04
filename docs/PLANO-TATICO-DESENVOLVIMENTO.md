@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Evoluir o ETL bancário de conversor de layouts específicos para uma **plataforma local de tradução de arquivos financeiros operacionais**, mantendo confiabilidade, privacidade e simplicidade.
+Evoluir o fotonFin de conversor de layouts específicos para uma **plataforma local de tradução de arquivos financeiros operacionais**, mantendo confiabilidade, privacidade e simplicidade.
 
 ## Roadmap por horizonte
 

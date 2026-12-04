@@ -1,6 +1,9 @@
 {
-  "name": "etl-bancario",
+  "name": "fotonfin",
+  "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-only",
+  "description": "fotonFin - ferramenta open source local-first para converter e normalizar extratos financeiros (OFX/PDF) com revisão e exportação.",
   "scripts": {
     "build": "node tools/build.cjs",
     "build:all": "node tools/build.cjs --online --offline",

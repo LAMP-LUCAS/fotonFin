@@ -1,7 +1,7 @@
 # Plano de correção, melhoria e adequação — builds e UI de seleção/input
 
 **Atualizado em:** 2026-12-03  
-**Escopo:** builds single-file (`dist/etl-bancario.online.html`, `dist/etl-bancario.offline.html`), HTML-fonte e experiência de seleção/input de arquivos.  
+**Escopo:** builds single-file (`dist/fotonfin.online.html`, `dist/fotonfin.offline.html`), HTML-fonte e experiência de seleção/input de arquivos.  
 **Status:** implementação aplicada e expandida. Verificado com `npm test` — **37/37 passaram** (14 E2E, 4 integração, 19 unitários), incluindo OCR com consentimento, degradação, dashboard e build resilience.
 
 ## 0. Status de implementação
@@ -27,7 +27,7 @@ Os builds da aplicação ainda não funcionam, especialmente as features de **se
 
 | Verificação | Resultado | Leitura |
 |---|---|---|
-| `npm run build` | OK — `etl-bancario.online.html` 0,12 MiB; `etl-bancario.offline.html` 17,17 MiB | O build **compila/gera artefatos**; o problema não é de geração. |
+| `npm run build` | OK — `fotonfin.online.html` 0,12 MiB; `fotonfin.offline.html` 17,17 MiB | O build **compila/gera artefatos**; o problema não é de geração. |
 | `npm test` | 23/23 passaram, incluindo 4 E2E | A suíte atual não detecta a falha de runtime dos builds. |
 | Build online, navegador com `offline: true`, Playwright sem stubs | `#fileName` permaneceu “Nenhum arquivo selecionado” após `setInputFiles`; `#btnProcess` permaneceu desabilitado; `pdfjsLib`/`Chart`/`jspdf` indefinidos; banner de falha exibido | **UI inerte**: listeners de seleção/input não foram registrados. |
 | Build offline, mesmo cenário | `#fileName` mudou para `x.ofx`; `#btnProcess` habilitado; sem erros | O artefato offline inicializou a UI no cenário testado. |
@@ -37,7 +37,7 @@ Os builds da aplicação ainda não funcionam, especialmente as features de **se
 
 ### 1.3 Reprodução mínima (sintoma de UI morta)
 
-1. Abrir `dist/etl-bancario.online.html` sem acesso ao CDN/jsDelivr (offline, firewall, DNS, CSP).
+1. Abrir `dist/fotonfin.online.html` sem acesso ao CDN/jsDelivr (offline, firewall, DNS, CSP).
 2. Selecionar/arrastar um arquivo `.ofx` ou `.pdf`.
 3. Observar: nome do arquivo não atualiza, botão “Executar ETL” não habilita, filtros/botões não respondem.
 
@@ -87,7 +87,7 @@ Há também acoplamento implícito: `ETLOrchestrator` define fallback de worker 
 
 ### 2.5 Build offline é pesado e sensível ao ambiente de execução
 
-- `dist/etl-bancario.offline.html` tem ~17 MiB por embutir bibliotecas e modelo `por.traineddata.gz` em base64.
+- `dist/fotonfin.offline.html` tem ~17 MiB por embutir bibliotecas e modelo `por.traineddata.gz` em base64.
 - O bootstrap usa `import('data:text/javascript;base64,...')`, `Blob`, `URL.createObjectURL` e monkey-patch de `fetch` para servir o modelo ao worker do Tesseract.
 - O teste offline atual passa no Chromium headless do Playwright, mas isso não garante comportamento idêntico em `file://`, navegadores com políticas restritivas, ou contextos corporativos.
 

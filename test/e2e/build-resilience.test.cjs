@@ -7,8 +7,8 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..', '..');
-const onlineBundle = path.join(root, 'dist', 'etl-bancario.online.html');
-const offlineBundle = path.join(root, 'dist', 'etl-bancario.offline.html');
+const onlineBundle = path.join(root, 'dist', 'fotonfin.online.html');
+const offlineBundle = path.join(root, 'dist', 'fotonfin.offline.html');
 
 function ensureBundles() {
   execFileSync(process.execPath, [path.join(root, 'tools', 'build.cjs')], { cwd: root, stdio: 'inherit' });

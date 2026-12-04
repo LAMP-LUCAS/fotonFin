@@ -6,8 +6,8 @@ Garantir que os artefatos distribuídos sejam reproduzíveis, verificáveis e ra
 
 ## Artefatos de release
 
-- `dist/etl-bancario.online.html`
-- `dist/etl-bancario.offline.html`
+- `dist/fotonfin.online.html`
+- `dist/fotonfin.offline.html`
 - `dist/checksums.sha256` (ou arquivo de checksums publicado junto à release)
 
 `dist/` está no `.gitignore` por padrão; artefatos devem ser publicados como **Release Assets** ou artefatos de CI, não como binários comuns no histórico Git, salvo política explícita.
@@ -44,8 +44,8 @@ O comando gera `dist/checksums.sha256` com hashes SHA-256 dos HTMLs em `dist/`.
 Verificar (PowerShell):
 
 ```powershell
-Get-FileHash dist\etl-bancario.online.html -Algorithm SHA256
-Get-FileHash dist\etl-bancario.offline.html -Algorithm SHA256
+Get-FileHash dist\fotonfin.online.html -Algorithm SHA256
+Get-FileHash dist\fotonfin.offline.html -Algorithm SHA256
 Get-Content dist\checksums.sha256
 ```
 

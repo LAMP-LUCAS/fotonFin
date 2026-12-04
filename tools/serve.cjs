@@ -17,7 +17,7 @@ const mime = {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const requested = url.pathname === '/' ? '/etl-bancario.online.html' : url.pathname;
+  const requested = url.pathname === '/' ? '/fotonfin.online.html' : url.pathname;
   const filePath = path.normalize(path.join(root, requested));
   if (!filePath.startsWith(root)) {
     res.writeHead(403); res.end('Forbidden'); return;
@@ -35,6 +35,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, () => {
   console.log(`Serving dist on http://localhost:${port}/`);
-  console.log(`Online:  http://localhost:${port}/etl-bancario.online.html`);
-  console.log(`Offline: http://localhost:${port}/etl-bancario.offline.html`);
+  console.log(`Online:  http://localhost:${port}/fotonfin.online.html`);
+  console.log(`Offline: http://localhost:${port}/fotonfin.offline.html`);
 });

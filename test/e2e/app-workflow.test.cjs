@@ -8,8 +8,8 @@ const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..', '..');
 const sourceUrl = pathToFileURL(path.join(root, 'index.html')).href;
-const onlineBundle = path.join(root, 'dist', 'etl-bancario.online.html');
-const offlineBundle = path.join(root, 'dist', 'etl-bancario.offline.html');
+const onlineBundle = path.join(root, 'dist', 'fotonfin.online.html');
+const offlineBundle = path.join(root, 'dist', 'fotonfin.offline.html');
 const dependencyStubs = {
   'jspdf.umd.min.js': 'window.jspdf = { jsPDF: function () {} };',
   'jspdf.plugin.autotable.min.js': '',

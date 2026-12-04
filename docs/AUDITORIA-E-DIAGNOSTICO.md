@@ -2,7 +2,7 @@
 
 ## Escopo da auditoria
 
-Auditoria técnica e operacional do repositório `etl-bancario`, com foco em: builds/UI, confiabilidade de extração, privacidade, manutenibilidade e adequação à dor de tesouraria (arquivos financeiros heterogêneos).
+Auditoria técnica e operacional do repositório `fotonfin`, com foco em: builds/UI, confiabilidade de extração, privacidade, manutenibilidade e adequação à dor de tesouraria (arquivos financeiros heterogêneos).
 
 ## Resumo executivo
 
