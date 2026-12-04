@@ -24,6 +24,8 @@
     "samples:diagnose": "node tools/diagnose-pdfs.cjs",
     "samples:audit-itau": "node tools/audit-itau.cjs",
     "samples:orchestrator": "node tools/check-orchestrator.cjs",
+    "samples:inspect": "node tools/inspect-folder.cjs",
+    "samples:ocr": "node tools/inspect-ocr.cjs",
     "test:ci": "node test/run.cjs ci"
   },
   "devDependencies": {

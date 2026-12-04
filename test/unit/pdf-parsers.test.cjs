@@ -327,3 +327,68 @@ test('[unit][alert] Itaú parser rejects a dated line without an amount instead 
     reconciliation: 'matched'
   });
 });
+
+test('[unit][critical] detector recognizes OCR variants of Caixa statement', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`PDFBankDetector.detect('Extrato por período Cliente LIMA Conta 6346 / 1292 Data 18/08/2026 mês Janeiro Lançamentos Nr.Doc — Histórico Valor Saldo SALDO ANTERIOR R$ 17,00 C SAC CAIXA 0800 726 0101')`);
+  assert.equal(result, '104');
+});
+
+test('[unit][critical] Caixa parser uses latest dated balance and reads opening balance', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`(() => {
+    const stmt = CaixaPDFParser.parseText([
+      'Extrato por período',
+      'Conta 6346 / 1292.000578109101-3',
+      'SALDO ANTERIOR R$ 261,04 C',
+      '02/02/2026 - 00:00:00 000000 SALDO DIA 0,00 C 180,52 C',
+      '31/01/2026 - 05:30:39 000000 TARIFA 80,52 D 180,52 C',
+      '30/01/2026 - 00:00:00 000000 SALDO DIA 0,00 C 261,04 C'
+    ]);
+    return {
+      acct: stmt.meta.acctId,
+      tx: stmt.transactions.length,
+      amount: stmt.transactions[0].amount,
+      balance: stmt.balance.amount,
+      balanceDate: stmt.balance.date,
+      opening: stmt.balance.openingAmount,
+      status: stmt.validation.status,
+      reconciliation: stmt.validation.reconciliation.status
+    };
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    acct: '6346/1292.000578109101-3',
+    tx: 1,
+    amount: '-80.52',
+    balance: 180.52,
+    balanceDate: '20260202120000',
+    opening: 261.04,
+    status: 'valid',
+    reconciliation: 'matched'
+  });
+});
+
+test('[unit][important] one-cent rounding is disclosed, not rejected; larger mismatch is rejected with the real delta', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`(() => {
+    const build = (net, opening, final) => {
+      const s = new StandardStatement();
+      s.balance.openingAmount = opening;
+      s.balance.amount = final;
+      s.balance.isKnown = true;
+      s.addTransaction('CREDIT', '20260101120000', net, 'Teste');
+      const v = s.sanityCheck();
+      return { status: v.status, recon: v.reconciliation.status,
+               warnings: v.warnings.map(w => w.code),
+               errors: v.errors.map(e => ({ code: e.code, message: e.message })) };
+    };
+    return { oneCent: build(20.00, 529.66, 549.67), twoCents: build(20.00, 529.66, 549.68) };
+  })()`);
+  const value = JSON.parse(JSON.stringify(result));
+  assert.equal(value.oneCent.status, 'review');
+  assert.equal(value.oneCent.recon, 'matched-with-tolerance');
+  assert.deepEqual(value.oneCent.warnings, ['ROUNDING_TOLERANCE_APPLIED']);
+  assert.equal(value.twoCents.status, 'rejected');
+  assert.equal(value.twoCents.recon, 'mismatch');
+  assert.match(value.twoCents.errors[0].message, /-0\.02/);
+});

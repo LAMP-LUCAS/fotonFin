@@ -90,7 +90,8 @@ class StandardStatement {
         // a cópia anterior para não duplicar diagnósticos na inspeção final.
         const computedErrors = new Set(['BALANCE_MISMATCH', 'ALL_TRANSACTIONS_ZERO']);
         const computedWarnings = new Set([
-            'ENDING_BALANCE_UNKNOWN', 'OPENING_BALANCE_UNKNOWN', 'NO_TRANSACTIONS', 'DUPLICATE_FITID'
+            'ENDING_BALANCE_UNKNOWN', 'OPENING_BALANCE_UNKNOWN', 'NO_TRANSACTIONS',
+            'DUPLICATE_FITID', 'ROUNDING_TOLERANCE_APPLIED'
         ]);
         const errors = this.issues.filter(issue => !computedErrors.has(issue.code));
         const warnings = this.warnings.filter(warning => !computedWarnings.has(warning.code));
@@ -123,17 +124,32 @@ class StandardStatement {
         let reconciled = null;
         if (this.balance.isKnown && Number.isFinite(this.balance.openingAmount)) {
             const cents = value => Math.round(value * 100);
-            reconciled = cents(this.balance.openingAmount) + cents(sum) === cents(finalBalance);
+            const difference = cents(this.balance.openingAmount) + cents(sum) - cents(finalBalance);
+            reconciled = difference === 0;
             if (!reconciled) {
-                const difference = cents(sum) + cents(opening) - cents(finalBalance);
-                errors.push({
-                    code: 'BALANCE_MISMATCH',
-                    message: `Saldo inicial, transações e saldo final não reconciliam (diferença de ${(difference / 100).toFixed(2)})`,
-                    difference: difference / 100
-                });
-                LOG.error('TRANSFORM', 'Divergência de reconciliação detectada', {
-                    ...diag, diferenca: difference / 100
-                });
+                // Extratos com centenas de lançamentos podem fechar 1 centavo acima
+                // por arredondamento/acréscimo não discriminado pelo banco. Não é
+                // erro de parse: aceita com aviso explícito, nunca em silêncio.
+                if (Math.abs(difference) === 1) {
+                    reconciled = true;
+                    warnings.push({
+                        code: 'ROUNDING_TOLERANCE_APPLIED',
+                        message: `Divergência de ${(difference / 100).toFixed(2)} dentro da tolerância de arredondamento (R$ 0,01)`,
+                        difference: difference / 100
+                    });
+                    LOG.warn('TRANSFORM', 'Reconciliação aceita com tolerância de arredondamento', {
+                        ...diag, diferenca: difference / 100
+                    });
+                } else {
+                    errors.push({
+                        code: 'BALANCE_MISMATCH',
+                        message: `Saldo inicial, transações e saldo final não reconciliam (diferença de ${(difference / 100).toFixed(2)})`,
+                        difference: difference / 100
+                    });
+                    LOG.error('TRANSFORM', 'Divergência de reconciliação detectada', {
+                        ...diag, diferenca: difference / 100
+                    });
+                }
             }
         } else if (this.balance.isKnown) {
             warnings.push({
@@ -169,7 +185,9 @@ class StandardStatement {
             errors,
             warnings,
             reconciliation: {
-                status: reconciled === null ? 'unverified' : reconciled ? 'matched' : 'mismatch',
+                status: reconciled === null ? 'unverified'
+                    : reconciled ? (warnings.some(w => w.code === 'ROUNDING_TOLERANCE_APPLIED') ? 'matched-with-tolerance' : 'matched')
+                        : 'mismatch',
                 openingBalance: this.balance.openingAmount,
                 transactionNet: sum,
                 endingBalance: this.balance.isKnown ? finalBalance : null

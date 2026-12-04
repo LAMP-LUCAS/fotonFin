@@ -4,22 +4,29 @@ class CaixaPDFParser {
         statement.meta.bankId = '104';
         statement.meta.format = 'PDF (Caixa Econômica Federal)';
         const lines = PDFParserUtils.lines(input);
+        let bestBalance = null;
 
         for (const line of lines) {
-            const account = line.match(/Conta:\s*([\d|.\-\s]+)/i);
+            const account = line.match(/Conta\s*:?\s*([\d|./\-\s]+)/i);
             if (account) statement.meta.acctId = account[1].replace(/\s+/g, '').replace(/\|/g, '-');
+
+            // "SALDO ANTERIOR R$ 17,00 C" pode vir sem data (linha de abertura).
+            if (/SALDO ANTERIOR/i.test(line) && !/^\d{2}\/\d{2}\/\d{4}/.test(line)) {
+                const openingTokens = PDFParserUtils.amountTokens(line);
+                if (openingTokens.length) statement.balance.openingAmount = openingTokens[openingTokens.length - 1].value;
+            }
 
             const dateMatch = line.match(/^(\d{2}\/\d{2}\/\d{4})\b/);
             if (!dateMatch) continue;
 
             if (/SALDO (?:DIA|ANTERIOR|FINAL)/i.test(line)) {
                 const tokens = PDFParserUtils.amountTokens(line);
-                if (tokens.length) {
-                    PDFParserUtils.setBalance(
-                        statement,
-                        tokens[tokens.length - 1].value,
-                        PDFParserUtils.date(dateMatch[1])
-                    );
+                if (tokens.length && !/SALDO ANTERIOR/i.test(line)) {
+                    const amount = tokens[tokens.length - 1].value;
+                    const date = PDFParserUtils.date(dateMatch[1]);
+                    // Em PDFs de imagem o OCR devolve as linhas em ordem decrescente;
+                    // usar a última linha como saldo final escolheria o saldo ANTIGO.
+                    if (!bestBalance || date >= bestBalance.date) bestBalance = { amount, date };
                 }
                 continue;
             }
@@ -45,6 +52,7 @@ class CaixaPDFParser {
             );
         }
 
+        if (bestBalance) PDFParserUtils.setBalance(statement, bestBalance.amount, bestBalance.date);
         PDFParserUtils.setTransactionsBalanceDate(statement);
         statement.validation = statement.sanityCheck();
         return statement;

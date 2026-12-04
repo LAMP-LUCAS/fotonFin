@@ -103,3 +103,14 @@ test('[unit][important] Conta Garantia zero net is valid when transactions offse
   });
 });
 
+
+test('[unit][important] OFX bank id is normalized to three digits (0341 -> 341)', () => {
+  const { evaluate } = createETLContext();
+  const result = evaluate(`({
+    a: OFXParser.normalizeBankId('0341'),
+    b: OFXParser.normalizeBankId('001'),
+    c: OFXParser.normalizeBankId('341'),
+    d: OFXParser.normalizeBankId('')
+  })`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { a: '341', b: '001', c: '341', d: '' });
+});

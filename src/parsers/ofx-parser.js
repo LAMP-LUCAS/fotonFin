@@ -1,4 +1,11 @@
 class OFXParser {
+    /** Códigos bancários OFX chegam como "0341", "001" ou "341"; padroniza em 3 dígitos. */
+    static normalizeBankId(raw) {
+        const digits = String(raw == null ? '' : raw).replace(/\D/g, '');
+        if (!digits) return '';
+        return digits.length > 3 ? digits.replace(/^0+(?=\d{3})/, '').slice(-3) : digits.padStart(3, '0');
+    }
+
     /** Remove cabeçalho SGML e fecha tags-folha para virar XML válido. */
     static sgmlToXml(text, cat) {
         const ofxStart = text.search(/<OFX>/i);
@@ -48,7 +55,7 @@ class OFXParser {
         // Conta
         const acctEl = doc.getElementsByTagName('BANKACCTFROM')[0];
         if (acctEl) {
-            stmt.meta.bankId = getTag(acctEl, 'BANKID');
+            stmt.meta.bankId = this.normalizeBankId(getTag(acctEl, 'BANKID'));
             stmt.meta.acctId = getTag(acctEl, 'ACCTID');
             stmt.meta.acctType = getTag(acctEl, 'ACCTTYPE') || 'CHECKING';
             LOG.success(cat, 'Conta extraída', { banco: stmt.meta.bankId, conta: stmt.meta.acctId });
@@ -124,7 +131,7 @@ class OFXParser {
             return m ? m[1].trim() : '';
         };
 
-        stmt.meta.bankId = getTag('BANKID');
+        stmt.meta.bankId = this.normalizeBankId(getTag('BANKID'));
         stmt.meta.acctId = getTag('ACCTID');
         stmt.meta.acctType = getTag('ACCTTYPE') || 'CHECKING';
 
