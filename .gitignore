@@ -1,0 +1,23 @@
+# Dependências e artefatos
+/node_modules/
+/dist/
+
+# Dados financeiros reais / amostras locais (nunca versionar)
+/samples/raw/
+/samples/**/*.pdf
+/samples/**/*.ofx
+/samples/**/*.rar
+/samples/**/*.zip
+
+# Ambiente e SO
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example
+
+# Test/coverage caches
+/coverage/
+/.playwright/
+/test-results/

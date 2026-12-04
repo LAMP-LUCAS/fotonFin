@@ -1,0 +1,32 @@
+{
+  "name": "etl-bancario",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.cjs",
+    "build:all": "node tools/build.cjs --online --offline",
+    "build:online": "node tools/build.cjs --online",
+    "build:offline": "node tools/build.cjs --offline",
+    "dev": "node tools/serve.cjs",
+    "serve": "node tools/serve.cjs",
+    "checksum": "node tools/checksum.cjs",
+    "test": "node test/run.cjs all",
+    "test:unit": "node test/run.cjs unit",
+    "test:integration": "node test/run.cjs integration",
+    "test:e2e": "node test/run.cjs e2e",
+    "test:critical": "node test/run.cjs critical",
+    "test:important": "node test/run.cjs important",
+    "test:alert": "node test/run.cjs alert",
+    "test:noncritical": "node test/run.cjs noncritical",
+    "samples:smoke": "node tools/validate-samples.cjs",
+    "test:ci": "node test/run.cjs ci"
+  },
+  "devDependencies": {
+    "@tesseract.js-data/por": "1.0.0",
+    "chart.js": "4.6.2",
+    "jspdf": "4.2.1",
+    "jspdf-autotable": "5.0.9",
+    "pdfjs-dist": "6.5.438",
+    "playwright": "^1.52.0",
+    "tesseract.js": "7.0.0"
+  }
+}

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ETL Bancário - Analisador Universal PDF ⇄ OFX</title>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js" onerror="window.__cdnErrors=(window.__cdnErrors||[]).concat('jspdf')"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.js" onerror="window.__cdnErrors=(window.__cdnErrors||[]).concat('jspdf-autotable')"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js" onerror="window.__cdnErrors=(window.__cdnErrors||[]).concat('chartjs')"></script>
+    <style>
+        :root {
+            --primary: #4f46e5; --primary-hover: #4338ca; --purple: #7c3aed;
+            --success: #059669; --warning: #d97706; --danger: #dc2626;
+            --bg: #f8fafc; --surface: #fff; --border: #e2e8f0;
+            --text: #0f172a; --text-muted: #64748b;
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.07);
+            --shadow-lg: 0 10px 25px -5px rgba(0,0,0,0.1);
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+        body { background: var(--bg); margin: 0; min-height: 100vh; padding: 16px; color: var(--text); }
+        .app-container { max-width: 1650px; margin: 0 auto; display: grid; grid-template-columns: 1fr 0px; gap: 0; transition: grid-template-columns .35s cubic-bezier(.4,0,.2,1); align-items: start; }
+        .app-container.dashboard-open { grid-template-columns: 1fr 420px; gap: 20px; }
+        .main-content { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 24px; border: 1px solid var(--border); min-width: 0; }
+        .sidebar { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-md); border: 1px solid var(--border); overflow: hidden; opacity: 0; transform: translateX(20px); pointer-events: none; transition: opacity .25s, transform .35s; position: sticky; top: 16px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+        .app-container.dashboard-open .sidebar { opacity: 1; transform: translateX(0); pointer-events: auto; }
+        .sidebar-header { padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; }
+        .sidebar-header h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+        .sidebar-content { flex: 1; overflow-y: auto; padding: 20px; }
+        .app-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+        .app-title { display: flex; align-items: center; gap: 12px; }
+        .app-title h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.025em; }
+        .app-title .subtitle { font-size: .75rem; font-weight: 600; color: var(--primary); background: #eef2ff; padding: 4px 10px; border-radius: 20px; letter-spacing: .05em; }
+        .btn { background: var(--surface); border: 1px solid var(--border); padding: 9px 16px; border-radius: 8px; font-weight: 500; font-size: .875rem; color: var(--text); cursor: pointer; transition: all .15s; display: inline-flex; align-items: center; gap: 6px; font-family: inherit; }
+        .btn:hover:not(:disabled) { background: #f8fafc; border-color: #cbd5e1; }
+        .btn:disabled { opacity: .4; pointer-events: none; }
+        .btn-primary { background: var(--primary); border-color: var(--primary); color: white; box-shadow: 0 2px 4px rgba(79,70,229,.3); }
+        .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+        .btn-success { background: var(--success); border-color: var(--success); color: white; }
+        .btn-success:hover:not(:disabled) { background: #047857; }
+        .btn-warning { background: var(--warning); border-color: var(--warning); color: white; }
+        .btn-warning:hover:not(:disabled) { background: #b45309; }
+        .btn-dashboard { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; border: none; box-shadow: 0 4px 12px rgba(79,70,229,.35); }
+        .btn-dashboard:hover:not(:disabled) { filter: brightness(1.1); }
+        .drop-zone { border: 2px dashed #cbd5e1; border-radius: var(--radius); padding: 32px 24px; margin: 8px 0 20px; background: linear-gradient(180deg, #fafbff 0%, #f8fafc 100%); text-align: center; transition: all .2s; color: var(--text-muted); cursor: pointer; }
+        .drop-zone:hover, .drop-zone.drag-over { border-color: var(--primary); background: #eef2ff; color: var(--primary); }
+        .drop-zone input { display: none; }
+        .drop-zone .drop-icon { font-size: 2.5rem; display: block; margin-bottom: 8px; }
+        .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+        .filename { flex: 1; min-width: 200px; color: var(--text); font-size: .875rem; font-weight: 500; padding: 8px 14px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .filters-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 14px; background: #f8fafc; border-radius: 10px; border: 1px solid var(--border); margin: 16px 0; }
+        .filter-group { display: flex; flex-direction: column; gap: 4px; }
+        .filter-group label { font-size: .7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
+        .filter-input, .filter-select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: .85rem; font-family: inherit; background: white; color: var(--text); outline: none; transition: all .15s; }
+        .filter-input:focus, .filter-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,.1); }
+        .filter-input.search { min-width: 240px; }
+        .account-info { background: linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%); border-radius: var(--radius); padding: 16px 20px; margin: 16px 0; display: flex; flex-wrap: wrap; gap: 24px; border: 1px solid #c7d2fe; }
+        .info-item { display: flex; flex-direction: column; gap: 2px; }
+        .info-item .label { font-size: .7rem; text-transform: uppercase; color: var(--primary); font-weight: 700; letter-spacing: .05em; }
+        .info-item .value { font-size: 1rem; font-weight: 600; }
+        .status { margin: 12px 0; padding: 10px 16px; background: #f1f5f9; border-radius: 8px; font-size: .875rem; color: var(--text); display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); }
+        .table-wrapper { border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; max-height: 540px; background: white; }
+        table { width: 100%; border-collapse: collapse; font-size: .875rem; min-width: 800px; }
+        th { background: #f8fafc; color: var(--text); font-weight: 600; padding: 12px; text-align: left; border-bottom: 2px solid var(--border); position: sticky; top: 0; cursor: pointer; user-select: none; white-space: nowrap; }
+        th:hover { background: #f1f5f9; }
+        th.sort-asc::after { content: ' ↑'; color: var(--primary); }
+        th.sort-desc::after { content: ' ↓'; color: var(--primary); }
+        td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: #fafcff; }
+        .type-badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: .75rem; font-weight: 600; }
+        .type-CREDIT { background: #dcfce7; color: #166534; }
+        .type-DEBIT { background: #fee2e2; color: #991b1b; }
+        .amount { font-weight: 600; text-align: right; white-space: nowrap; }
+        .amount.negative { color: var(--danger); }
+        .amount.positive { color: var(--success); }
+        .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px; }
+        .kpi-card { padding: 14px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--border); }
+        .kpi-card .kpi-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: .05em; margin-bottom: 4px; }
+        .kpi-card .kpi-value { font-size: 1.15rem; font-weight: 700; color: var(--text); }
+        .kpi-card.credit { background: #f0fdf4; border-color: #bbf7d0; }
+        .kpi-card.credit .kpi-value { color: #166534; }
+        .kpi-card.debit { background: #fef2f2; border-color: #fecaca; }
+        .kpi-card.debit .kpi-value { color: #991b1b; }
+        .chart-card { padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 14px; }
+        .chart-card h3 { margin: 0 0 10px 0; font-size: .8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
+        .chart-container { position: relative; height: 180px; }
+        .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+        .empty-state .icon { font-size: 2rem; display: block; margin-bottom: 8px; }
+        .sidebar-content::-webkit-scrollbar { width: 6px; }
+        .sidebar-content::-webkit-scrollbar-track { background: transparent; }
+        .sidebar-content::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .cdn-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; font-size: .85rem; margin-bottom: 16px; display: none; }
+    </style>
+</head>
+<body>
+<div class="app-container" id="appContainer">
+    <div class="main-content">
+        <div id="cdnBanner" class="cdn-banner">⚠️ Algumas bibliotecas externas não carregaram. Recarregue a página.</div>
+        <div class="app-header">
+            <div class="app-title">
+                <h1>⚙️ ETL Bancário <span class="subtitle">PDF ⇄ OFX</span></h1>
+            </div>
+            <button class="btn btn-dashboard" id="btnToggleDashboard" disabled>📊 Dashboard</button>
+        </div>
+
+        <div class="drop-zone" id="dropZone">
+            <label for="fileInput">
+                <span class="drop-icon">📁</span>
+                <strong>Arraste seu arquivo aqui</strong> ou clique para selecionar<br>
+                <small>Suporta extratos PDF de Itaú, Banco do Brasil, Caixa, Sicoob e relatório OFX Sicredi, além de arquivos OFX</small>
+            </label>
+            <input type="file" id="fileInput" accept=".ofx,.OFX,.pdf,.PDF">
+        </div>
+
+        <div class="bar">
+            <span class="filename" id="fileName">Nenhum arquivo selecionado</span>
+            <label style="font-size:.85rem;color:var(--text-muted);display:flex;align-items:center;gap:8px;">
+                OCR
+                <select class="filter-select" id="ocrMode" title="Define como o OCR será usado quando necessário">
+                    <option value="prompt">Perguntar antes de baixar</option>
+                    <option value="online">Online (CDN, com consentimento)</option>
+                    <option value="local">Local/embutido (sem download)</option>
+                </select>
+            </label>
+            <button class="btn btn-primary" id="btnProcess" disabled>▶️ Executar ETL</button>
+        </div>
+
+        <div id="dataPanel" style="display: none;">
+            <div class="account-info">
+                <div class="info-item"><span class="label">Formato</span><span class="value" id="lblFormat">—</span></div>
+                <div class="info-item"><span class="label">Banco</span><span class="value" id="lblBank">—</span></div>
+                <div class="info-item"><span class="label">Conta</span><span class="value" id="lblAcct">—</span></div>
+                <div class="info-item"><span class="label">Saldo Final</span><span class="value" id="lblBalance">—</span></div>
+                <div class="info-item"><span class="label">Transações</span><span class="value" id="lblCount">0</span></div>
+            </div>
+        </div>
+
+        <div class="bar" style="border-top: 1px solid var(--border); padding-top: 16px;">
+            <span style="font-weight: 600; color: var(--text-muted); font-size: .85rem; margin-right: 8px;">Saídas:</span>
+            <button class="btn btn-success" id="btnExportCsv" disabled>📥 CSV</button>
+            <button class="btn btn-warning" id="btnExportPdf" disabled>📄 PDF</button>
+            <button class="btn btn-primary" id="btnExportOfx" disabled>⚙️ OFX</button>
+        </div>
+
+        <div class="status">
+            <span id="statusText">Aguardando arquivo...</span>
+            <button class="btn btn-warning" id="btnConfirmReview" style="display: none;">Confirmo que revisei os dados</button>
+            <span id="statusCount" style="font-weight: 600;">0 transações</span>
+        </div>
+
+        <div class="filters-bar" id="filtersBar" style="display: none;">
+            <div class="filter-group" style="flex: 1; min-width: 200px;">
+                <label>🔍 Busca Global</label>
+                <input type="search" class="filter-input search" id="fSearch" placeholder="Buscar em todos os campos..." style="width:100%">
+            </div>
+            <div class="filter-group">
+                <label>Tipo</label>
+                <select class="filter-select" id="fType">
+                    <option value="">Todos</option>
+                    <option value="CREDIT">Entrada</option>
+                    <option value="DEBIT">Saída</option>
+                </select>
+            </div>
+            <div class="filter-group"><label>Data de</label><input type="date" class="filter-input" id="fDateFrom"></div>
+            <div class="filter-group"><label>Data até</label><input type="date" class="filter-input" id="fDateTo"></div>
+            <div class="filter-group"><label>Descrição</label><input type="text" class="filter-input" id="fName" placeholder="Filtrar descrição..."></div>
+            <div class="filter-group"><label>CPF/CNPJ</label><input type="text" class="filter-input" id="fDoc" placeholder="Filtrar doc..."></div>
+            <button class="btn" id="btnClearFilters" title="Limpar filtros">🧹 Limpar</button>
+        </div>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th data-sort="type">Tipo</th>
+                        <th data-sort="date">Data</th>
+                        <th data-sort="name">Descrição</th>
+                        <th data-sort="checknum">CPF/CNPJ</th>
+                        <th data-sort="amount" style="text-align:right;">Valor (R$)</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <tr><td colspan="5" class="empty-state"><span class="icon">📋</span>Aguardando processamento</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <h2>📊 Dashboard Analítico</h2>
+            <button class="btn" id="btnCloseDashboard" style="background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.25);color:#fff;padding:4px 10px;">✕</button>
+        </div>
+        <div class="sidebar-content">
+            <div class="kpi-grid">
+                <div class="kpi-card credit"><div class="kpi-label">Entradas</div><div class="kpi-value" id="kpiCredit">R$ 0,00</div></div>
+                <div class="kpi-card debit"><div class="kpi-label">Saídas</div><div class="kpi-value" id="kpiDebit">R$ 0,00</div></div>
+                <div class="kpi-card"><div class="kpi-label">Líquido</div><div class="kpi-value" id="kpiNet">R$ 0,00</div></div>
+                <div class="kpi-card"><div class="kpi-label">Transações</div><div class="kpi-value" id="kpiCount">0</div></div>
+            </div>
+            <div class="chart-card">
+                <h3>Entradas vs Saídas</h3>
+                <div class="chart-container"><canvas id="chartCreditDebit"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Evolução do Saldo (filtrado)</h3>
+                <div class="chart-container"><canvas id="chartBalance"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Top 5 Contrapartes</h3>
+                <div class="chart-container" style="height:200px;"><canvas id="chartTopCounterparties"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Volume Diário</h3>
+                <div class="chart-container"><canvas id="chartDaily"></canvas></div>
+            </div>
+        </div>
+    </aside>
+</div>
+
+<script data-etl-pdf-loader>
+(function () {
+  if (window.__ETL_PDF_READY__) return;
+  var pdfModuleUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs';
+  var pdfWorkerUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs';
+  window.__ETL_PDF_READY__ = import(pdfModuleUrl).then(function (pdfModule) {
+    window.pdfjsLib = pdfModule;
+    window.__ETL_PDF_WORKER_SRC__ = pdfWorkerUrl;
+    window.dispatchEvent(new CustomEvent('etl:deps-ready', { detail: { pdfjsLib: true } }));
+    return pdfModule;
+  }).catch(function (error) {
+    console.error('Falha ao carregar PDF.js:', error);
+    window.__ETL_PDF_LOAD_ERROR__ = error;
+    window.__cdnErrors = (window.__cdnErrors || []).concat('pdfjs');
+    window.dispatchEvent(new CustomEvent('etl:deps-ready', { detail: { pdfjsLib: false, error: String(error && error.message || error) } }));
+  });
+})();
+</script>
+<script src="src/logger.js"></script>
+<script src="src/utils.js"></script>
+<script src="src/domain/standard-statement.js"></script>
+<script src="src/parsers/pdf/pdf-text-extractor.js"></script>
+<script src="src/parsers/pdf/pdf-parser-utils.js"></script>
+    <script src="src/parsers/pdf/pdf-bank-detector.js"></script>
+    <script src="src/application/pdf-runtime.js"></script>
+    <script src="src/parsers/pdf/itau-pdf-parser.js"></script>
+<script src="src/parsers/pdf/banco-brasil-pdf-parser.js"></script>
+<script src="src/parsers/pdf/caixa-pdf-parser.js"></script>
+<script src="src/parsers/pdf/sicoob-pdf-parser.js"></script>
+<script src="src/parsers/pdf/sicredi-ofx-pdf-parser.js"></script>
+<script src="src/parsers/ofx-parser.js"></script>
+<script src="src/application/pdf-ocr-service.js"></script>
+<script src="src/application/etl-orchestrator.js"></script>
+<script src="src/exporters.js"></script>
+<script src="src/application/dashboard-view.js"></script>
+<script src="src/ui-controller.js"></script>
+</body>
+</html>
